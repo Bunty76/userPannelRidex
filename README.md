@@ -1,97 +1,149 @@
-This is a new [**React Native**](https://reactnative.dev) project, bootstrapped using [`@react-native-community/cli`](https://github.com/react-native-community/cli).
+<div align="center">
+  <h1>🚖 Ridex User Panel</h1>
+  <p><b>The ultimate ride-hailing passenger application</b></p>
 
-# Getting Started
+  [![React Native](https://img.shields.io/badge/React_Native-20232A?style=for-the-badge&logo=react&logoColor=61DAFB)](https://reactnative.dev/)
+  [![Redux](https://img.shields.io/badge/Redux-593D88?style=for-the-badge&logo=redux&logoColor=white)](https://redux.js.org/)
+  [![Firebase](https://img.shields.io/badge/Firebase-039BE5?style=for-the-badge&logo=Firebase&logoColor=white)](https://firebase.google.com/)
+  [![Google Maps](https://img.shields.io/badge/Google_Maps-4285F4?style=for-the-badge&logo=google-maps&logoColor=white)](https://developers.google.com/maps)
+</div>
 
-> **Note**: Make sure you have completed the [Set Up Your Environment](https://reactnative.dev/docs/set-up-your-environment) guide before proceeding.
+---
 
-## Step 1: Start Metro
+## 📖 Project Overview
 
-First, you will need to run **Metro**, the JavaScript build tool for React Native.
+**Ridex User Panel** is a production-ready, feature-rich ride-hailing mobile application (similar to Uber/Ola) designed exclusively for passengers. It handles the complete user journey: from seamless phone authentication and interactive map-based ride booking, to live driver tracking and comprehensive ride history. 
 
-To start the Metro dev server, run the following command from the root of your React Native project:
+This project operates as the core user frontend in the **Ridex Ecosystem**, communicating securely with the **Ridex Backend (Node.js)** and interacting alongside the **Drivero (Driver App)**.
 
-```sh
-# Using npm
+---
+
+## ✨ Key Features (What it does)
+
+### 🔐 1. Seamless Authentication
+- **Phone Number Login:** Frictionless login flow via mobile numbers.
+- **OTP Verification:** Highly secure Firebase-powered OTP verification.
+- **Session Management:** Persistent login using encrypted `AsyncStorage`.
+
+### 🏠 2. Intelligent Ride Booking
+- **Smart Location:** Auto-detects current location using high-accuracy GPS.
+- **Places Autocomplete:** Powered by Google Places API for snappy pickup/drop-off searches.
+- **Vehicle Selection:** Choose from multiple ride tiers (Bike, Auto, Mini, Prime) with dynamic pricing.
+
+### 📍 3. Live Maps & Tracking
+- **Interactive Maps:** Smooth map view utilizing `react-native-maps`.
+- **Dynamic Routing:** Draws precise polylines between pickup and drop-off.
+- **Live Status:** Real-time updates via WebSockets (Searching -> Assigned -> Arriving -> Started -> Completed).
+
+### 💳 4. Fares & Payments
+- **Smart Estimates:** Calculates distance, ETA, and estimated fares before booking.
+- **Multiple Options:** Supports Cash, UPI, Wallet, and Credit/Debit Cards.
+
+### 👤 5. User Profile & History
+- **Ride History:** Detailed logs of past rides and electronic invoices.
+- **Saved Places:** Quick access to home, work, and custom saved addresses.
+- **Push Notifications:** Powered by FCM for ride alerts and promos.
+
+---
+
+## 📂 Project Architecture
+
+The app follows a scalable and modular folder structure:
+
+```text
+src/
+├── assets/          # Images, icons, and custom fonts
+├── components/      # Reusable UI elements (Buttons, Cards, Inputs)
+├── navigation/      # React Navigation setup (Stacks, Tabs, Drawers)
+├── screens/         # Main application screens
+│   ├── Auth/        # Splash, Login, OTP Verification
+│   ├── Home/        # MapView, LocationSearch, RideOptions
+│   ├── Ride/        # Live Tracking, Ride Status, Invoice
+│   └── Profile/     # User Settings, Ride History
+├── services/        # API calls (Axios), Firebase config, Socket listeners
+├── store/           # Redux setup (Actions, Reducers, Store)
+├── utils/           # Helper functions (Formatting, Validators)
+└── constants/       # App-wide constants (Colors, Theme, API URLs)
+```
+
+---
+
+## 🛠 Getting Started (How to run it)
+
+Follow these steps to run the Ridex User Panel locally on your development machine.
+
+### Prerequisites
+- Node.js (v18+)
+- Java Development Kit (JDK 17)
+- Android Studio & Android SDK
+- Ruby & CocoaPods (for iOS development on Mac)
+- *Note: This is a React Native CLI project (No Expo).*
+
+### 1. Installation
+Clone the repository and install dependencies:
+```bash
+git clone <repository-url>
+cd userPannelRidex
+npm install
+```
+
+### 2. Environment Setup
+Create a `.env` file in the root directory. This is securely ignored by Git.
+
+```env
+# Network Configuration
+API_BASE_URL=http://<YOUR_LOCAL_IP>:PORT/api
+SOCKET_URL=http://<YOUR_LOCAL_IP>:PORT
+
+# API Keys
+GOOGLE_MAPS_API_KEY=your_google_maps_api_key
+```
+
+### 3. Run the Application
+
+**Start the Metro Bundler:**
+```bash
 npm start
-
-# OR using Yarn
-yarn start
 ```
 
-## Step 2: Build and run your app
-
-With Metro running, open a new terminal window/pane from the root of your React Native project, and use one of the following commands to build and run your Android or iOS app:
-
-### Android
-
-```sh
-# Using npm
+**Run on Android:**
+Make sure your emulator is running or an Android device is connected via USB.
+```bash
 npm run android
-
-# OR using Yarn
-yarn android
 ```
 
-### iOS
-
-For iOS, remember to install CocoaPods dependencies (this only needs to be run on first clone or after updating native deps).
-
-The first time you create a new project, run the Ruby bundler to install CocoaPods itself:
-
-```sh
-bundle install
-```
-
-Then, and every time you update your native dependencies, run:
-
-```sh
-bundle exec pod install
-```
-
-For more information, please visit [CocoaPods Getting Started guide](https://guides.cocoapods.org/using/getting-started.html).
-
-```sh
-# Using npm
+**Run on iOS (macOS only):**
+```bash
+cd ios && pod install && cd ..
 npm run ios
-
-# OR using Yarn
-yarn ios
 ```
 
-If everything is set up correctly, you should see your new app running in the Android Emulator, iOS Simulator, or your connected device.
+---
 
-This is one way to run your app — you can also build it directly from Android Studio or Xcode.
+## 🌐 Backend Integration
 
-## Step 3: Modify your app
+The app is fully integrated with a custom backend. Example API endpoints utilized:
+- `POST /auth/login` - Initiate login via phone number.
+- `POST /auth/verify-otp` - Verify OTP and fetch auth tokens.
+- `GET /rides/estimate` - Calculate fare, distance, and ETA.
+- `POST /rides/book` - Broadcast ride request to nearby drivers.
+- `GET /rides/history` - Fetch user's completed rides.
 
-Now that you have successfully run the app, let's make changes!
+---
 
-Open `App.tsx` in your text editor of choice and make some changes. When you save, your app will automatically update and reflect these changes — this is powered by [Fast Refresh](https://reactnative.dev/docs/fast-refresh).
+## 🛡 App Permissions
 
-When you want to forcefully reload, for example to reset the state of your app, you can perform a full reload:
+To function correctly, the app requires the following device permissions:
+- **Android:**
+  - `ACCESS_FINE_LOCATION` & `ACCESS_COARSE_LOCATION` (GPS Tracking)
+  - `INTERNET` (API Communication)
+- **iOS:**
+  - `NSLocationWhenInUseUsageDescription` (Location access during app use)
 
-- **Android**: Press the <kbd>R</kbd> key twice or select **"Reload"** from the **Dev Menu**, accessed via <kbd>Ctrl</kbd> + <kbd>M</kbd> (Windows/Linux) or <kbd>Cmd ⌘</kbd> + <kbd>M</kbd> (macOS).
-- **iOS**: Press <kbd>R</kbd> in iOS Simulator.
+---
 
-## Congratulations! :tada:
-
-You've successfully run and modified your React Native App. :partying_face:
-
-### Now what?
-
-- If you want to add this new React Native code to an existing application, check out the [Integration guide](https://reactnative.dev/docs/integration-with-existing-apps).
-- If you're curious to learn more about React Native, check out the [docs](https://reactnative.dev/docs/getting-started).
-
-# Troubleshooting
-
-If you're having issues getting the above steps to work, see the [Troubleshooting](https://reactnative.dev/docs/troubleshooting) page.
-
-# Learn More
-
-To learn more about React Native, take a look at the following resources:
-
-- [React Native Website](https://reactnative.dev) - learn more about React Native.
-- [Getting Started](https://reactnative.dev/docs/environment-setup) - an **overview** of React Native and how setup your environment.
-- [Learn the Basics](https://reactnative.dev/docs/getting-started) - a **guided tour** of the React Native **basics**.
-- [Blog](https://reactnative.dev/blog) - read the latest official React Native **Blog** posts.
-- [`@facebook/react-native`](https://github.com/facebook/react-native) - the Open Source; GitHub **repository** for React Native.
+## 🚀 Future Enhancements
+- [ ] Implement Live Ride Sharing (Share ETA with contacts).
+- [ ] In-app chat and VoIP calls between passenger and driver.
+- [ ] Comprehensive driver rating and feedback system.
+- [ ] AI-based dynamic fare prediction based on traffic/weather.
