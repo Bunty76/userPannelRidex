@@ -1,5 +1,17 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, PermissionsAndroid, Platform, Alert, Dimensions, TextInput, ActivityIndicator, TouchableOpacity, SafeAreaView } from 'react-native';
+import {
+  View,
+  Text,
+  StyleSheet,
+  PermissionsAndroid,
+  Platform,
+  Alert,
+  Dimensions,
+  TextInput,
+  ActivityIndicator,
+  TouchableOpacity,
+  SafeAreaView,
+} from 'react-native';
 import { useDispatch } from 'react-redux';
 import { logout } from '../../store/slices/authSlice';
 import MapView, { Marker, PROVIDER_GOOGLE } from 'react-native-maps';
@@ -23,41 +35,54 @@ const HomeScreen = () => {
   const [routeCoords, setRouteCoords] = useState<any[]>([]);
   const [showRoute, setShowRoute] = useState(false);
   const [routeInfo, setRouteInfo] = useState<any>(null);
-  
+
   // Ride tracking states
   const [activeRide, setActiveRide] = useState<any>(null);
-  const [pollInterval, setPollInterval] = useState<any>(null);
 
   useEffect(() => {
     requestLocationPermission();
   }, []);
 
   useEffect(() => {
-    // Polling logic when a ride is active and pending
-    if (activeRide && activeRide.status === 'PENDING') {
+    // Polling logic when a ride is active (Pending, Accepted, or Started)
+    const isRideActive = activeRide && ['PENDING', 'ACCEPTED', 'STARTED', 'ARRIVED'].includes(activeRide.status);
+    
+    if (isRideActive) {
       const interval = setInterval(async () => {
         try {
           const res = await rideService.getRide(activeRide._id);
-          setActiveRide(res.data);
+          const newRide = res.data;
           
-          if (res.data.status === 'ACCEPTED') {
-            clearInterval(interval);
-            Alert.alert('Ride Accepted!', `Your driver is on the way. OTP: ${res.data.otp}`);
-          } else if (res.data.status === 'CANCELLED') {
-            clearInterval(interval);
-            Alert.alert('Ride Cancelled', 'Your ride request was cancelled.');
-            setActiveRide(null);
+          if (newRide.status !== activeRide.status) {
+            if (newRide.status === 'ACCEPTED') {
+              Alert.alert('Ride Accepted!', `Your driver is on the way. OTP: ${newRide.otp}`);
+            } else if (newRide.status === 'ARRIVED') {
+              Alert.alert('Driver Arrived', 'Your driver has arrived at the pickup location.');
+            } else if (newRide.status === 'STARTED') {
+              Alert.alert('Ride Started', 'You are now on your way to the destination.');
+            } else if (newRide.status === 'COMPLETED') {
+              Alert.alert('Ride Completed', 'You have arrived at your destination.');
+              setActiveRide(null);
+              setPickup('Current Location');
+              setDrop('');
+              setEstimates(null);
+              setShowRoute(false);
+              return;
+            } else if (newRide.status === 'CANCELLED') {
+              Alert.alert('Ride Cancelled', 'Your ride request was cancelled.');
+              setActiveRide(null);
+              return;
+            }
+            setActiveRide(newRide);
           }
         } catch (err) {
-          console.error("Error polling ride status", err);
+          console.error('Error polling ride status', err);
         }
       }, 3000);
-      
-      setPollInterval(interval);
-      
+
       return () => clearInterval(interval);
     }
-  }, [activeRide?.status]);
+  }, [activeRide?._id, activeRide?.status]);
 
   const requestLocationPermission = async () => {
     try {
@@ -70,7 +95,7 @@ const HomeScreen = () => {
             buttonNeutral: 'Ask Me Later',
             buttonNegative: 'Cancel',
             buttonPositive: 'OK',
-          }
+          },
         );
         if (granted === PermissionsAndroid.RESULTS.GRANTED) {
           getCurrentLocation();
@@ -87,7 +112,7 @@ const HomeScreen = () => {
 
   const getCurrentLocation = () => {
     Geolocation.getCurrentPosition(
-      (position) => {
+      position => {
         setLocation({
           latitude: position.coords.latitude,
           longitude: position.coords.longitude,
@@ -96,11 +121,11 @@ const HomeScreen = () => {
         });
         setPickup('Current Location');
       },
-      (error) => {
+      error => {
         Alert.alert('Error', 'Failed to get current location');
         console.log(error);
       },
-      { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 }
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 },
     );
   };
 
@@ -120,26 +145,46 @@ const HomeScreen = () => {
       Alert.alert('Error', 'Please enter details and select a vehicle');
       return;
     }
-    
+
     // For a real app, use Google Geocoding API or Places Autocomplete to get coords.
     // Here we'll use a mock offset for dropoff if current location is available.
     // Real coords from route info or fallback to current location
-    const pickupCoords = routeCoords.length > 0 ? [routeCoords[0].longitude, routeCoords[0].latitude] : (location ? [location.longitude, location.latitude] : [77.2090, 28.6139]);
-    const dropoffCoords = routeCoords.length > 0 ? [routeCoords[routeCoords.length - 1].longitude, routeCoords[routeCoords.length - 1].latitude] : [pickupCoords[0] + 0.01, pickupCoords[1] + 0.01];
-    
+    const pickupCoords =
+      routeCoords.length > 0
+        ? [routeCoords[0].longitude, routeCoords[0].latitude]
+        : location
+        ? [location.longitude, location.latitude]
+        : [77.209, 28.6139];
+    const dropoffCoords =
+      routeCoords.length > 0
+        ? [
+            routeCoords[routeCoords.length - 1].longitude,
+            routeCoords[routeCoords.length - 1].latitude,
+          ]
+        : [pickupCoords[0] + 0.01, pickupCoords[1] + 0.01];
+
     const distance = routeInfo ? routeInfo.distance : 5.2;
     const duration = routeInfo ? routeInfo.duration : 15;
-    
+
     setLoadingRide(true);
     try {
       const pickupData = { address: pickup, coordinates: pickupCoords };
       const dropoffData = { address: drop, coordinates: dropoffCoords };
-      
-      const res = await rideService.requestRide(pickupData, dropoffData, selectedVehicle, distance, duration);
+
+      const res = await rideService.requestRide(
+        pickupData,
+        dropoffData,
+        selectedVehicle,
+        distance,
+        duration,
+      );
       setActiveRide(res.data); // Set active ride to start polling
       setEstimates(null); // hide estimates
     } catch (error: any) {
-      Alert.alert('Booking Failed', error.response?.data?.message || 'Something went wrong');
+      Alert.alert(
+        'Booking Failed',
+        error.response?.data?.message || 'Something went wrong',
+      );
     } finally {
       setLoadingRide(false);
     }
@@ -147,81 +192,81 @@ const HomeScreen = () => {
 
   const mapCustomStyle = [
     {
-      "elementType": "geometry",
-      "stylers": [{"color": "#f5f5f5"}]
+      elementType: 'geometry',
+      stylers: [{ color: '#f5f5f5' }],
     },
     {
-      "elementType": "labels.icon",
-      "stylers": [{"visibility": "off"}]
+      elementType: 'labels.icon',
+      stylers: [{ visibility: 'off' }],
     },
     {
-      "elementType": "labels.text.fill",
-      "stylers": [{"color": "#616161"}]
+      elementType: 'labels.text.fill',
+      stylers: [{ color: '#616161' }],
     },
     {
-      "elementType": "labels.text.stroke",
-      "stylers": [{"color": "#f5f5f5"}]
+      elementType: 'labels.text.stroke',
+      stylers: [{ color: '#f5f5f5' }],
     },
     {
-      "featureType": "administrative.land_parcel",
-      "elementType": "labels.text.fill",
-      "stylers": [{"color": "#bdbdbd"}]
+      featureType: 'administrative.land_parcel',
+      elementType: 'labels.text.fill',
+      stylers: [{ color: '#bdbdbd' }],
     },
     {
-      "featureType": "poi",
-      "elementType": "geometry",
-      "stylers": [{"color": "#eeeeee"}]
+      featureType: 'poi',
+      elementType: 'geometry',
+      stylers: [{ color: '#eeeeee' }],
     },
     {
-      "featureType": "poi",
-      "elementType": "labels.text.fill",
-      "stylers": [{"color": "#757575"}]
+      featureType: 'poi',
+      elementType: 'labels.text.fill',
+      stylers: [{ color: '#757575' }],
     },
     {
-      "featureType": "road",
-      "elementType": "geometry",
-      "stylers": [{"color": "#ffffff"}]
+      featureType: 'road',
+      elementType: 'geometry',
+      stylers: [{ color: '#ffffff' }],
     },
     {
-      "featureType": "road.arterial",
-      "elementType": "labels.text.fill",
-      "stylers": [{"color": "#757575"}]
+      featureType: 'road.arterial',
+      elementType: 'labels.text.fill',
+      stylers: [{ color: '#757575' }],
     },
     {
-      "featureType": "road.highway",
-      "elementType": "geometry",
-      "stylers": [{"color": "#dadada"}]
+      featureType: 'road.highway',
+      elementType: 'geometry',
+      stylers: [{ color: '#dadada' }],
     },
     {
-      "featureType": "road.highway",
-      "elementType": "labels.text.fill",
-      "stylers": [{"color": "#616161"}]
+      featureType: 'road.highway',
+      elementType: 'labels.text.fill',
+      stylers: [{ color: '#616161' }],
     },
     {
-      "featureType": "road.local",
-      "elementType": "labels.text.fill",
-      "stylers": [{"color": "#9e9e9e"}]
+      featureType: 'road.local',
+      elementType: 'labels.text.fill',
+      stylers: [{ color: '#9e9e9e' }],
     },
     {
-      "featureType": "transit.line",
-      "elementType": "geometry",
-      "stylers": [{"color": "#e5e5e5"}]
+      featureType: 'transit.line',
+      elementType: 'geometry',
+      stylers: [{ color: '#e5e5e5' }],
     },
     {
-      "featureType": "transit.station",
-      "elementType": "geometry",
-      "stylers": [{"color": "#eeeeee"}]
+      featureType: 'transit.station',
+      elementType: 'geometry',
+      stylers: [{ color: '#eeeeee' }],
     },
     {
-      "featureType": "water",
-      "elementType": "geometry",
-      "stylers": [{"color": "#c9c9c9"}]
+      featureType: 'water',
+      elementType: 'geometry',
+      stylers: [{ color: '#c9c9c9' }],
     },
     {
-      "featureType": "water",
-      "elementType": "labels.text.fill",
-      "stylers": [{"color": "#9e9e9e"}]
-    }
+      featureType: 'water',
+      elementType: 'labels.text.fill',
+      stylers: [{ color: '#9e9e9e' }],
+    },
   ];
 
   return (
@@ -234,7 +279,7 @@ const HomeScreen = () => {
         region={
           location || {
             latitude: 28.6139,
-            longitude: 77.2090,
+            longitude: 77.209,
             latitudeDelta: 0.05,
             longitudeDelta: 0.05,
           }
@@ -244,22 +289,29 @@ const HomeScreen = () => {
       >
         {showRoute && pickup && drop && (
           <MapViewDirections
-            origin={pickup === 'Current Location' && location ? { latitude: location.latitude, longitude: location.longitude } : pickup}
+            origin={
+              pickup === 'Current Location' && location
+                ? { latitude: location.latitude, longitude: location.longitude }
+                : pickup
+            }
             destination={drop}
             apikey={GOOGLE_MAPS_API_KEY}
             strokeWidth={4}
             strokeColor="#111827"
             optimizeWaypoints={true}
-            onReady={async (result) => {
+            onReady={async result => {
               setRouteCoords(result.coordinates);
               setRouteInfo(result);
               mapRef.current?.fitToCoordinates(result.coordinates, {
                 edgePadding: { right: 50, bottom: 400, left: 50, top: 100 },
               });
-              
+
               if (loadingEstimates) {
                 try {
-                  const res = await rideService.getFareEstimates(result.distance, result.duration);
+                  const res = await rideService.getFareEstimates(
+                    result.distance,
+                    result.duration,
+                  );
                   setEstimates(res.data);
                 } catch (error: any) {
                   Alert.alert('Error', 'Failed to fetch fare estimates');
@@ -268,11 +320,14 @@ const HomeScreen = () => {
                 }
               }
             }}
-            onError={(errorMessage) => {
+            onError={errorMessage => {
               console.warn('MapViewDirections Error: ', errorMessage);
               if (loadingEstimates) {
                 setLoadingEstimates(false);
-                Alert.alert('Route Error', 'Could not find a route between these locations.');
+                Alert.alert(
+                  'Route Error',
+                  'Could not find a route between these locations.',
+                );
               }
             }}
           />
@@ -290,7 +345,15 @@ const HomeScreen = () => {
         {/* Dropoff Marker */}
         {showRoute && routeCoords.length > 0 && (
           <Marker coordinate={routeCoords[routeCoords.length - 1]}>
-            <View style={{ backgroundColor: '#111827', padding: 6, borderRadius: 4, borderWidth: 2, borderColor: '#FFF' }}>
+            <View
+              style={{
+                backgroundColor: '#111827',
+                padding: 6,
+                borderRadius: 4,
+                borderWidth: 2,
+                borderColor: '#FFF',
+              }}
+            >
               <View style={{ width: 8, height: 8, backgroundColor: '#FFF' }} />
             </View>
           </Marker>
@@ -312,7 +375,10 @@ const HomeScreen = () => {
       </MapView>
 
       <SafeAreaView style={styles.topActionsContainer}>
-        <TouchableOpacity style={styles.profileButton} onPress={() => dispatch(logout())}>
+        <TouchableOpacity
+          style={styles.profileButton}
+          onPress={() => dispatch(logout())}
+        >
           <Text style={styles.profileInitials}>OUT</Text>
         </TouchableOpacity>
       </SafeAreaView>
@@ -326,24 +392,30 @@ const HomeScreen = () => {
                   <ActivityIndicator size={60} color="#2563EB" />
                 </View>
                 <Text style={styles.trackingTitle}>Finding your driver...</Text>
-                <Text style={styles.trackingSubtitle}>Connecting to nearby drivers</Text>
-                
+                <Text style={styles.trackingSubtitle}>
+                  Connecting to nearby drivers
+                </Text>
+
                 <View style={styles.statsContainer}>
                   <View style={styles.statBox}>
-                    <Text style={styles.statValue}>{activeRide.driversNotifiedCount || 0}</Text>
+                    <Text style={styles.statValue}>
+                      {activeRide.driversNotifiedCount || 0}
+                    </Text>
                     <Text style={styles.statLabel}>Notified</Text>
                   </View>
                   <View style={styles.divider} />
                   <View style={styles.statBox}>
-                    <Text style={styles.statValue}>{activeRide.driversRejectedCount || 0}</Text>
+                    <Text style={styles.statValue}>
+                      {activeRide.driversRejectedCount || 0}
+                    </Text>
                     <Text style={styles.statLabel}>Rejected</Text>
                   </View>
                 </View>
 
-                <TouchableOpacity 
-                  style={styles.cancelButton} 
+                <TouchableOpacity
+                  style={styles.cancelButton}
                   onPress={() => {
-                    if(pollInterval) clearInterval(pollInterval);
+                    if (pollInterval) clearInterval(pollInterval);
                     setActiveRide(null);
                   }}
                 >
@@ -354,21 +426,29 @@ const HomeScreen = () => {
               <>
                 <View style={styles.driverInfoContainer}>
                   <View style={styles.driverAvatar}>
-                    <Text style={styles.driverAvatarText}>{activeRide.driver?.name?.charAt(0) || 'D'}</Text>
+                    <Text style={styles.driverAvatarText}>
+                      {activeRide.driver?.name?.charAt(0) || 'D'}
+                    </Text>
                   </View>
                   <View style={styles.driverDetails}>
-                    <Text style={styles.driverName}>{activeRide.driver?.name || 'Driver Assigned'}</Text>
-                    <Text style={styles.carInfo}>White Toyota Sedan • AB1234</Text>
+                    <Text style={styles.driverName}>
+                      {activeRide.driver?.name || 'Driver Assigned'}
+                    </Text>
+                    <Text style={styles.carInfo}>
+                      White Toyota Sedan • AB1234
+                    </Text>
                   </View>
                 </View>
 
                 <View style={styles.otpCard}>
-                  <Text style={styles.otpLabel}>Give this PIN to the driver</Text>
+                  <Text style={styles.otpLabel}>
+                    Give this PIN to the driver
+                  </Text>
                   <Text style={styles.otpText}>{activeRide.otp}</Text>
                 </View>
 
-                <TouchableOpacity 
-                  style={styles.primaryButton} 
+                <TouchableOpacity
+                  style={styles.primaryButton}
                   onPress={() => {
                     setActiveRide(null);
                     setPickup('Current Location');
@@ -379,102 +459,113 @@ const HomeScreen = () => {
                     setRouteInfo(null);
                   }}
                 >
-                  <Text style={styles.primaryButtonText}>Finish Ride (Demo)</Text>
+                  <Text style={styles.primaryButtonText}>
+                    Finish Ride (Demo)
+                  </Text>
                 </TouchableOpacity>
               </>
             ) : null}
           </View>
         ) : estimates ? (
-              <View style={styles.estimatesContainer}>
-                <Text style={styles.sheetTitle}>Choose a ride</Text>
-                
-                {['bike', 'auto', 'economy', 'premium'].map((type) => (
-                  <TouchableOpacity
-                    key={type}
-                    style={[
-                      styles.vehicleCard,
-                      selectedVehicle === type && styles.vehicleCardSelected
-                    ]}
-                    onPress={() => setSelectedVehicle(type)}
-                  >
-                    <View style={styles.vehicleInfo}>
-                      <Text style={styles.vehicleName}>{type.charAt(0).toUpperCase() + type.slice(1)}</Text>
-                      <Text style={styles.vehicleTime}>5 mins away</Text>
-                    </View>
-                    <Text style={styles.vehiclePrice}>₹{estimates[type]}</Text>
-                  </TouchableOpacity>
-                ))}
+          <View style={styles.estimatesContainer}>
+            <Text style={styles.sheetTitle}>Choose a ride</Text>
 
-                <View style={styles.actionRow}>
-                  <TouchableOpacity 
-                    style={styles.backButton} 
-                    onPress={() => {
-                      setEstimates(null);
-                      setShowRoute(false);
-                      setRouteCoords([]);
-                      setRouteInfo(null);
-                    }}
-                  >
-                    <Text style={styles.backButtonText}>Back</Text>
-                  </TouchableOpacity>
-                  
-                  <TouchableOpacity 
-                    style={[styles.primaryButton, styles.confirmBookButton]} 
-                    onPress={handleBookRide} 
-                    disabled={loadingRide}
-                  >
-                    {loadingRide ? (
-                      <ActivityIndicator color="#FFF" />
-                    ) : (
-                      <Text style={styles.primaryButtonText}>Confirm {selectedVehicle.charAt(0).toUpperCase() + selectedVehicle.slice(1)}</Text>
-                    )}
-                  </TouchableOpacity>
+            {['bike', 'auto', 'economy', 'premium'].map(type => (
+              <TouchableOpacity
+                key={type}
+                style={[
+                  styles.vehicleCard,
+                  selectedVehicle === type && styles.vehicleCardSelected,
+                ]}
+                onPress={() => setSelectedVehicle(type)}
+              >
+                <View style={styles.vehicleInfo}>
+                  <Text style={styles.vehicleName}>
+                    {type.charAt(0).toUpperCase() + type.slice(1)}
+                  </Text>
+                  <Text style={styles.vehicleTime}>5 mins away</Text>
                 </View>
-              </View>
-            ) : (
-              <View>
-                <Text style={styles.sheetTitle}>Where to?</Text>
-                
-                <View style={styles.inputsWrapper}>
-                  <View style={styles.timeline}>
-                    <View style={styles.dotPickup} />
-                    <View style={styles.line} />
-                    <View style={styles.dotDropoff} />
-                  </View>
-                  
-                  <View style={styles.inputsColumn}>
-                    <TextInput
-                      style={[styles.input, styles.inputTop]}
-                      placeholder="Current Location"
-                      placeholderTextColor="#9CA3AF"
-                      value={pickup}
-                      onChangeText={setPickup}
-                    />
-                    <View style={styles.inputSeparator} />
-                    <TextInput
-                      style={[styles.input, styles.inputBottom]}
-                      placeholder="Enter destination"
-                      placeholderTextColor="#9CA3AF"
-                      value={drop}
-                      onChangeText={setDrop}
-                    />
-                  </View>
-                </View>
+                <Text style={styles.vehiclePrice}>₹{estimates[type]}</Text>
+              </TouchableOpacity>
+            ))}
 
-                <TouchableOpacity 
-                  style={[styles.primaryButton, (!pickup || !drop) && styles.primaryButtonDisabled]} 
-                  onPress={handleFetchEstimates} 
-                  disabled={loadingEstimates || !pickup || !drop}
-                  activeOpacity={0.8}
-                >
-                  {loadingEstimates ? (
-                    <ActivityIndicator color="#FFF" />
-                  ) : (
-                    <Text style={styles.primaryButtonText}>Find Rides</Text>
-                  )}
-                </TouchableOpacity>
+            <View style={styles.actionRow}>
+              <TouchableOpacity
+                style={styles.backButton}
+                onPress={() => {
+                  setEstimates(null);
+                  setShowRoute(false);
+                  setRouteCoords([]);
+                  setRouteInfo(null);
+                }}
+              >
+                <Text style={styles.backButtonText}>Back</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[styles.primaryButton, styles.confirmBookButton]}
+                onPress={handleBookRide}
+                disabled={loadingRide}
+              >
+                {loadingRide ? (
+                  <ActivityIndicator color="#FFF" />
+                ) : (
+                  <Text style={styles.primaryButtonText}>
+                    Confirm{' '}
+                    {selectedVehicle.charAt(0).toUpperCase() +
+                      selectedVehicle.slice(1)}
+                  </Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </View>
+        ) : (
+          <View>
+            <Text style={styles.sheetTitle}>Where to?</Text>
+
+            <View style={styles.inputsWrapper}>
+              <View style={styles.timeline}>
+                <View style={styles.dotPickup} />
+                <View style={styles.line} />
+                <View style={styles.dotDropoff} />
               </View>
-            )}
+
+              <View style={styles.inputsColumn}>
+                <TextInput
+                  style={[styles.input, styles.inputTop]}
+                  placeholder="Current Location"
+                  placeholderTextColor="#9CA3AF"
+                  value={pickup}
+                  onChangeText={setPickup}
+                />
+                <View style={styles.inputSeparator} />
+                <TextInput
+                  style={[styles.input, styles.inputBottom]}
+                  placeholder="Enter destination"
+                  placeholderTextColor="#9CA3AF"
+                  value={drop}
+                  onChangeText={setDrop}
+                />
+              </View>
+            </View>
+
+            <TouchableOpacity
+              style={[
+                styles.primaryButton,
+                (!pickup || !drop) && styles.primaryButtonDisabled,
+              ]}
+              onPress={handleFetchEstimates}
+              disabled={loadingEstimates || !pickup || !drop}
+              activeOpacity={0.8}
+            >
+              {loadingEstimates ? (
+                <ActivityIndicator color="#FFF" />
+              ) : (
+                <Text style={styles.primaryButtonText}>Find Rides</Text>
+              )}
+            </TouchableOpacity>
+          </View>
+        )}
       </View>
     </View>
   );
@@ -542,8 +633,8 @@ const styles = StyleSheet.create({
     elevation: 20,
     paddingTop: 8,
   },
-  searchContainer: { 
-    padding: 24, 
+  searchContainer: {
+    padding: 24,
     paddingTop: 16,
     paddingBottom: Platform.OS === 'ios' ? 40 : 24,
   },
@@ -633,7 +724,12 @@ const styles = StyleSheet.create({
   radarContainer: {
     marginVertical: 20,
   },
-  trackingTitle: { fontSize: 22, fontWeight: '800', color: '#111827', marginBottom: 4 },
+  trackingTitle: {
+    fontSize: 22,
+    fontWeight: '800',
+    color: '#111827',
+    marginBottom: 4,
+  },
   trackingSubtitle: { fontSize: 15, color: '#6B7280', marginBottom: 24 },
   statsContainer: {
     flexDirection: 'row',
@@ -721,10 +817,10 @@ const styles = StyleSheet.create({
     color: '#4B5563',
     marginBottom: 8,
   },
-  otpText: { 
-    fontSize: 36, 
-    fontWeight: '800', 
-    color: '#2563EB', 
+  otpText: {
+    fontSize: 36,
+    fontWeight: '800',
+    color: '#2563EB',
     letterSpacing: 8,
   },
   estimatesContainer: {
